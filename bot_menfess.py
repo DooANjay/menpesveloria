@@ -39,7 +39,6 @@ def get_all_users():
     with open(USERS_FILE, "r") as f:
         return [line.strip() for line in f if line.strip()]
 
-# Mengecek status Channel dan Grup Publik secara terpisah
 def check_membership(user_id):
     if user_id == OWNER_ID:
         return True, True
@@ -47,7 +46,6 @@ def check_membership(user_id):
     in_channel = False
     in_group = False
 
-    # 1. Cek keanggotaan di Channel Penjual
     try:
         ch_member = bot.get_chat_member(CHANNEL_ID, user_id)
         in_channel = ch_member.status in ['creator', 'administrator', 'member']
@@ -55,7 +53,6 @@ def check_membership(user_id):
         print(f"Error cek channel ({CHANNEL_ID}): {e}")
         in_channel = False
 
-    # 2. Cek keanggotaan di Grup Publik
     try:
         gr_member = bot.get_chat_member(PUBLIC_GROUP_ID, user_id)
         in_group = gr_member.status in ['creator', 'administrator', 'member']
@@ -65,7 +62,6 @@ def check_membership(user_id):
 
     return in_channel, in_group
 
-# Membuat tombol vertikal bertumpuk ke bawah sesuai kekurangan join user
 def get_join_markup(in_channel, in_group):
     markup = InlineKeyboardMarkup(row_width=1)
     buttons = []
@@ -77,7 +73,6 @@ def get_join_markup(in_channel, in_group):
     markup.add(*buttons)
     return markup
 
-# Membuat tautan langsung ke pesan di Grup Utama saat di-ACC
 def get_post_link(message_id):
     try:
         chat_info = bot.get_chat(PUBLIC_GROUP_ID)
@@ -88,6 +83,25 @@ def get_post_link(message_id):
             return f"https://t.me/c/{clean_id}/{message_id}"
     except Exception:
         return PUBLIC_GROUP_LINK
+
+# Perintah /tes di Grup PV untuk mengecek apakah tombol muncul dan kode terbaru aktif
+@bot.message_handler(commands=['tes'])
+def test_button(message):
+    markup = InlineKeyboardMarkup()
+    markup.row(
+        InlineKeyboardButton("✅ Tes ACC", callback_data="test_ok"),
+        InlineKeyboardButton("❌ Tes Tolak", callback_data="test_no")
+    )
+    bot.send_message(
+        message.chat.id,
+        "🔧 <b>Tes Tombol Moderasi (Versi 7 Aktif)</b>",
+        parse_mode="HTML",
+        reply_markup=markup
+    )
+
+@bot.callback_query_handler(func=lambda call: call.data in ["test_ok", "test_no"])
+def test_button_cb(call):
+    bot.answer_callback_query(call.id, "Tombol berfungsi normal!", show_alert=True)
 
 # 0. Command /gcast khusus Owner
 @bot.message_handler(commands=['gcast'], func=lambda m: m.from_user.id == OWNER_ID)
@@ -247,20 +261,21 @@ def handle_menfess(message):
         f"• <b>Waktu:</b> {waktu_kirim}"
     )
 
-    markup = InlineKeyboardMarkup(row_width=2)
+    # Menyusun tombol dan mengirimkannya dalam 1 paket pesan + log ke Railway
+    markup = InlineKeyboardMarkup()
     btn_approve = InlineKeyboardButton("✅ Post ke Grup", callback_data=f"acc_{copied_msg.message_id}_{user_id}")
     btn_reject = InlineKeyboardButton("❌ Tolak", callback_data=f"rej_{copied_msg.message_id}_{user_id}")
     btn_reply = InlineKeyboardButton("💬 Reply Pengirim", callback_data=f"rep_{copied_msg.message_id}_{user_id}")
-    markup.add(btn_approve, btn_reject)
-    markup.add(btn_reply)
+    markup.row(btn_approve, btn_reject)
+    markup.row(btn_reply)
 
-    bot.send_message(
+    sent_info = bot.send_message(
         chat_id=MOD_GROUP_ID,
         text=info_pengirim,
-        reply_to_message_id=copied_msg.message_id,
         parse_mode="HTML",
         reply_markup=markup
     )
+    print(f"DEBUG MOD GROUP: Sent msg_id={sent_info.message_id}, has_markup={sent_info.reply_markup is not None}")
 
     bot.reply_to(
         message,
@@ -306,10 +321,9 @@ def handle_moderation(call):
                 reply_markup=None
             )
 
-            # Kirim notifikasi & tombol link postingan ke pengirim asli
             post_url = get_post_link(posted_msg.message_id)
-            link_markup = InlineKeyboardMarkup(row_width=1)
-            link_markup.add(InlineKeyboardButton("🔗 Lihat Postingan Menfess", url=post_url))
+            link_markup = InlineKeyboardMarkup()
+            link_markup.row(InlineKeyboardButton("🔗 Lihat Postingan Menfess", url=post_url))
             try:
                 bot.send_message(
                     chat_id=sender_user_id,
@@ -382,5 +396,5 @@ def handle_admin_reply(message):
                 parse_mode="HTML"
             )
 
-print("Bot menfess berjalan...")
+print("Bot menfess V7 berjalan...")
 bot.infinity_polling()
